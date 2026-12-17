@@ -1,0 +1,73 @@
+name: Checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE_FILE: compose.yaml:compose.build.yaml
+    steps:
+      - uses: actions/checkout@v6
+      - name: PHP CS Fixer, Psalm and Pest
+        run: docker compose -f compose.test.yaml run --build --rm checks
+      - name: Build assets, start the application and verify persistence
+        run: bash scripts/smoke.sh
+      - name: Test two isolated HTTPS workers
+        run: bash scripts/smoke-workers.sh
+      - name: Show service status on failure
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose --profile proxy logs --tail 40 init migrate scheduler horizon app app-php proxy proxy-php
+      - name: Stop services
+        if: always()
+        run: |
+          docker compose -f compose.test.yaml down
+          docker compose --profile proxy down
+
+  publish:
+    if: github.event_name == 'push' && github.repository == 'exians/farcheck' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency: ghcr
+    permissions:
+      contents: read
+      packages: write
+    env:
+      COMPOSE_PROJECT_NAME: farcheck-publish
+      FARCHECK_BUILD_REVISION: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build server, web and worker images
+        run: |
+          docker compose -f compose.yaml -f compose.build.yaml build init app
+          docker compose -f compose.worker.yaml -f compose.worker.build.yaml build worker
+      - name: Push images to GHCR
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for image in server web worker; do
+              remote="ghcr.io/exians/farcheck-$image"
+              docker tag "$COMPOSE_PROJECT_NAME-$image:local" "$remote:sha-$GITHUB_SHA"
+              docker push "$remote:sha-$GITHUB_SHA"
+          done
+
+          # An older workflow can finish after a newer commit has reached the branch.
+          head=$(git ls-remote origin "$GITHUB_REF" | cut -f 1)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+              exit 0
+          fi
+
+          for image in server web worker; do
+              remote="ghcr.io/exians/farcheck-$image"
+              docker tag "$remote:sha-$GITHUB_SHA" "$remote:latest"
+              docker push "$remote:latest"
+          done

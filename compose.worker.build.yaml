@@ -1,0 +1,10 @@
+services:
+  worker:
+    image: ${COMPOSE_PROJECT_NAME}-worker:local
+    build:
+      context: .
+      target: remote-worker
+      labels:
+        org.opencontainers.image.source: https://github.com/exians/farcheck
+        org.opencontainers.image.revision: ${FARCHECK_BUILD_REVISION:-}
+    pull_policy: build

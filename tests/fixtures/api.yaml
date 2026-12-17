@@ -1,0 +1,46 @@
+services:
+  checks:
+    environment:
+      FARCHECK_PROXY: "true"
+      APP_DEBUG: "false"
+      CACHE_STORE: file
+      DB_CONNECTION: pgsql
+    networks:
+      default:
+        aliases: [php]
+    volumes:
+      - trust:/trust
+      - tls-key:/tls-key
+    command: ["sh", "tests/fixtures/api.sh"]
+    healthcheck:
+      test: ["CMD", "php", "-r", 'exit(@fsockopen("127.0.0.1", 9000) ? 0 : 1);']
+      interval: 2s
+      retries: 30
+
+  tls:
+    build:
+      context: .
+      target: web
+    depends_on:
+      checks:
+        condition: service_healthy
+    networks:
+      default: {}
+      points:
+        aliases: [status.example.org]
+    volumes:
+      - trust:/trust:ro
+      - tls-key:/tls-key:ro
+      - ./tests/fixtures/tls.conf:/etc/nginx/conf.d/tls.conf:ro
+    healthcheck:
+      test: ["CMD", "wget", "--no-check-certificate", "-q", "-O", "/dev/null", "https://127.0.0.1/up"]
+      interval: 2s
+      retries: 30
+
+networks:
+  points:
+    internal: true
+
+volumes:
+  trust:
+  tls-key:

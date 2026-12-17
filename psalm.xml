@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<psalm xmlns="https://getpsalm.org/schema/config" errorLevel="3" findUnusedCode="false">
+    <projectFiles>
+        <directory name="app"/>
+        <directory name="routes"/>
+        <directory name="bootstrap"/>
+        <directory name="docker"/>
+        <ignoreFiles>
+            <directory name="bootstrap/cache"/>
+            <directory name="vendor"/>
+        </ignoreFiles>
+    </projectFiles>
+</psalm>

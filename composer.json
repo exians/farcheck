@@ -1,0 +1,56 @@
+{
+    "$schema": "https://getcomposer.org/schema.json",
+    "name": "exians/farcheck",
+    "type": "project",
+    "description": "Self-hosted website availability and certificate monitoring.",
+    "require": {
+        "php": "~8.5.0",
+        "ext-curl": "*",
+        "ext-openssl": "*",
+        "ext-pdo_pgsql": "*",
+        "inertiajs/inertia-laravel": "^3.0",
+        "laravel/framework": "^13.17",
+        "laravel/horizon": "^5.0",
+        "predis/predis": "^3.0",
+        "symfony/process": "^8.0"
+    },
+    "require-dev": {
+        "mockery/mockery": "^1.6",
+        "pestphp/pest": "^4.0",
+        "pestphp/pest-plugin-laravel": "^4.0",
+        "php-cs-fixer/shim": "^3.0",
+        "vimeo/psalm": "^7.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "app/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "post-autoload-dump": [
+            "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
+            "@php artisan package:discover --ansi"
+        ],
+        "test": "pest --fail-on-warning",
+        "lint": "php-cs-fixer fix --dry-run --diff",
+        "analyse": "psalm --no-cache --no-progress",
+        "check": [
+            "@lint",
+            "@analyse",
+            "@test"
+        ]
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "preferred-install": "dist",
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    }
+}

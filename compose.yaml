@@ -1,0 +1,175 @@
+x-image: &image
+  image: ghcr.io/exians/farcheck-server:${FARCHECK_IMAGE_TAG:-latest}
+
+x-app: &app
+  <<: *image
+  entrypoint: ["sh", "/opt/farcheck/start.sh"]
+  user: www-data
+  environment: &environment
+    APP_ENV: production
+    APP_DEBUG: "false"
+    APP_URL: http://127.0.0.1:${FARCHECK_PORT:-8080}
+    LOG_CHANNEL: stderr
+    DB_CONNECTION: pgsql
+    DB_HOST: postgres
+    DB_DATABASE: farcheck
+    DB_USERNAME: farcheck
+    REDIS_HOST: redis
+    CACHE_STORE: redis
+    QUEUE_CONNECTION: redis
+    SESSION_DRIVER: file
+  volumes:
+    - app-key:/run/key:ro
+    - database-password:/run/database:ro
+    - redis-config:/run/cache:ro
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+  restart: unless-stopped
+
+x-web: &web
+  image: ghcr.io/exians/farcheck-web:${FARCHECK_IMAGE_TAG:-latest}
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/up"]
+    interval: 5s
+    timeout: 3s
+    retries: 12
+
+services:
+  init:
+    <<: *image
+    command: ["php", "/opt/farcheck/init.php"]
+    volumes:
+      - app-key:/run/key
+      - worker-key:/run/worker
+      - postgres-password:/run/admin
+      - database-password:/run/database
+      - redis-config:/run/cache
+
+  postgres:
+    image: postgres:17.12-alpine@sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428
+    environment:
+      POSTGRES_DB: farcheck
+      POSTGRES_PASSWORD_FILE: /run/admin/value
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - postgres-password:/run/admin:ro
+      - database-password:/run/database:ro
+      - ./docker/create-user.sql:/docker-entrypoint-initdb.d/create-user.sql:ro
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "farcheck", "-d", "farcheck"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    command: ["redis-server", "/run/cache/redis.conf", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+      - redis-config:/run/cache:ro
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$(cut -d ' ' -f 2 /run/cache/redis.conf) redis-cli ping | grep -q PONG"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  migrate:
+    <<: *app
+    command: ["php", "artisan", "migrate", "--force", "--no-interaction"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  app:
+    <<: *web
+    networks: [local-web, probes]
+    depends_on:
+      - app-php
+    ports:
+      - "127.0.0.1:${FARCHECK_PORT:-8080}:80"
+
+  app-php:
+    <<: *app
+    networks:
+      default: {}
+      local-web:
+        aliases: [php]
+    volumes:
+      - app-key:/run/key:ro
+      - database-password:/run/database:ro
+      - redis-config:/run/cache:ro
+      - worker-key:/run/worker:ro
+    command: ["php-fpm"]
+
+  worker:
+    <<: *image
+    user: www-data
+    command: ["php", "app/Worker/work.php"]
+    stop_signal: SIGTERM
+    restart: unless-stopped
+    networks: [probes]
+    volumes:
+      - worker-key:/run/worker:ro
+    depends_on:
+      app:
+        condition: service_healthy
+
+  proxy:
+    <<: *web
+    profiles: [proxy]
+    networks: [proxy-web]
+    depends_on:
+      - proxy-php
+    ports:
+      - "127.0.0.1:${FARCHECK_PROXY_PORT:-8081}:80"
+
+  proxy-php:
+    <<: *app
+    profiles: [proxy]
+    networks:
+      default: {}
+      proxy-web:
+        aliases: [php]
+    command: ["php-fpm"]
+    environment:
+      <<: *environment
+      FARCHECK_PROXY: "true"
+      SESSION_SECURE_COOKIE: "true"
+
+  scheduler:
+    <<: *app
+    command: ["php", "artisan", "schedule:work"]
+    stop_signal: SIGTERM
+
+  horizon:
+    <<: *app
+    command: ["php", "artisan", "horizon"]
+    stop_signal: SIGTERM
+    stop_grace_period: 75s
+
+networks:
+  local-web: {}
+  proxy-web: {}
+  probes: {}
+
+volumes:
+  app-key:
+  worker-key:
+  postgres-password:
+  database-password:
+  redis-config:
+  postgres-data:
+  redis-data:

@@ -1,0 +1,12 @@
+name: farcheck-worker
+
+services:
+  worker:
+    image: ghcr.io/exians/farcheck-worker:${FARCHECK_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    stop_signal: SIGTERM
+    volumes:
+      - credentials:/var/lib/farcheck
+
+volumes:
+  credentials:

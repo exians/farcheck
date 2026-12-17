@@ -1,0 +1,32 @@
+x-image: &image
+  image: ${COMPOSE_PROJECT_NAME}-server:local
+  pull_policy: never
+
+x-labels: &labels
+  org.opencontainers.image.source: https://github.com/exians/farcheck
+  org.opencontainers.image.revision: ${FARCHECK_BUILD_REVISION:-}
+
+x-web: &web
+  image: ${COMPOSE_PROJECT_NAME}-web:local
+  build:
+    context: .
+    target: web
+    labels: *labels
+  pull_policy: build
+
+services:
+  init:
+    <<: *image
+    build:
+      context: .
+      target: runtime
+      labels: *labels
+    pull_policy: build
+  migrate: *image
+  app: *web
+  app-php: *image
+  worker: *image
+  proxy: *web
+  proxy-php: *image
+  scheduler: *image
+  horizon: *image

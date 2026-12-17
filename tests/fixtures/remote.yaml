@@ -1,0 +1,16 @@
+services:
+  worker:
+    environment:
+      PHP_INI_SCAN_DIR: ":/trust"
+    volumes:
+      - trust:/trust:ro
+
+networks:
+  default:
+    external: true
+    name: ${TEST_SERVER}_points
+
+volumes:
+  trust:
+    external: true
+    name: ${TEST_SERVER}_trust

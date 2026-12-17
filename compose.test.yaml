@@ -1,0 +1,33 @@
+name: farcheck-tests
+
+services:
+  postgres-test:
+    image: postgres:17.12-alpine@sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428
+    environment:
+      POSTGRES_DB: testing
+      POSTGRES_HOST_AUTH_METHOD: trust
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "testing"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  checks:
+    build:
+      context: .
+      target: checks
+    environment:
+      APP_ENV: testing
+      DB_HOST: postgres-test
+      DB_USERNAME: postgres
+      DB_DATABASE: testing
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+    command: ["sh", "-ec", 'export APP_KEY=base64:$$(php -r "echo base64_encode(random_bytes(32));"); composer check']
+
+networks:
+  default:
+    internal: true
