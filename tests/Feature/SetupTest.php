@@ -51,6 +51,24 @@ it('rejects setup over a non-local host', function () {
     $this->get('http://panel.example.org/setup')->assertNotFound();
 });
 
+it('returns to the requested HTTPS page after signing in through the proxy', function () {
+    RecordHeartbeat::dispatchSync(time());
+    $this->post('/setup', $this->form)->assertRedirect('/');
+    $this->post('/logout')->assertRedirect('/login');
+
+    config(['farcheck.proxy' => true]);
+    $upstream = 'http://panel.example.org';
+    $public = 'https://panel.example.org';
+    $target = '/projects?source=sign-in';
+
+    $this->get($upstream . $target)
+        ->assertSessionHas('url.intended', $public . $target)
+        ->assertRedirect($public . '/login');
+    $this->get($upstream . '/login')->assertInertia(fn(Assert $page) => $page->component('Login'));
+    $this->post($upstream . '/login', $this->form, ['X-Inertia' => 'true'])->assertRedirect($public . $target);
+    $this->get($upstream . $target)->assertInertia(fn(Assert $page) => $page->component('Projects'));
+});
+
 it('rolls back the administrator if the local point cannot be created', function () {
     RecordHeartbeat::dispatchSync(time());
     DB::table('workers')->insert(['name' => 'occupied', 'is_local' => true, 'key_hash' => 'test']);
