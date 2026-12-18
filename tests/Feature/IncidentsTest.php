@@ -57,6 +57,8 @@ it('summarizes the completed snapshot in precedence order', function (array $sta
 })->with([
     [[], 'unknown'],
     [['failed', 'failed'], 'down'],
+    [['ok', 'failed'], 'partial'],
+    [['ok', null], 'insufficient'],
     [['failed', null, 'warning'], 'partial'],
     [['missing', 'ok', 'failed'], 'partial'],
     [['failed', null], 'insufficient'],
@@ -65,6 +67,21 @@ it('summarizes the completed snapshot in precedence order', function (array $sta
     [['ok', 'warning'], 'warning'],
     [['ok', 'ok'], 'up'],
 ]);
+
+it('shows limited access after one timeout and keeps monitoring a renamed point', function () {
+    $cycle = $this->cycle;
+    $cycle([200, 'timeout', 200]);
+    $this->actingAs($this->owner)->get('/')->assertInertia(fn(Assert $page) => $page
+        ->where('overview.sites.0.http', 'partial')->where('overview.counts.incidents', 0));
+    $this->patch('/workers/' . $this->ids[1], ['name' => 'West'])->assertRedirect('/workers');
+    $cycle([200, 'timeout', 200]);
+    $this->patch('/workers/' . $this->ids[1], ['name' => 'North'])->assertRedirect('/workers');
+    $this->get($this->url)->assertInertia(fn(Assert $page) => $page
+        ->where('summaries.' . $this->monitor->id . '.incident.affected.0.name', 'North'));
+    $this->get($this->path . '/incidents')->assertInertia(fn(Assert $page) => $page
+        ->where('incidents.data.0.transitions.0.affected.0.name', 'West'));
+    $this->assertDatabaseCount('incidents', 1);
+});
 
 it('scopes dashboard readings, workers, incidents and response times to visible projects', function () {
     $cycle = $this->cycle;

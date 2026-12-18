@@ -35,6 +35,7 @@ Route::middleware('auth')->group(function () {
     Route::middleware('can:admin')->group(function () {
         Route::get('/workers', [WorkerController::class, 'index']);
         Route::post('/workers', [WorkerController::class, 'issue']);
+        Route::patch('/workers/{worker}', [WorkerController::class, 'rename']);
         Route::post('/workers/{worker}/code', [WorkerController::class, 'issue']);
         Route::delete('/workers/{worker}/access', [WorkerController::class, 'revoke']);
         Route::resource('users', UserController::class)->only(['index', 'store', 'update', 'destroy']);

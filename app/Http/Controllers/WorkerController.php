@@ -39,6 +39,14 @@ final class WorkerController
         return response()->json($access->issue($worker, $name))->header('Cache-Control', 'no-store');
     }
 
+    public function rename(Request $request, Worker $worker): RedirectResponse
+    {
+        $worker->name = $request->validate(['name' => ['required', 'string', 'max:100']])['name'];
+        $worker->save();
+
+        return redirect('/workers')->with('notice', 'Название точки сохранено.');
+    }
+
     public function revoke(WorkerAccess $access, int $worker): RedirectResponse
     {
         $access->revoke($worker);

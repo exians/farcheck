@@ -90,11 +90,45 @@ it('restricts administration and protects the last administrator', function () {
     $params['external_url'] = 'https://panel.example.org';
     $this->put('/settings', $params)->assertSessionHasNoErrors();
     $this->assertDatabaseHas('installations', ['external_url' => $params['external_url']]);
-    $this->actingAs($member);
+    $this->flushSession()->actingAs($member);
     foreach (['/settings', '/users', '/horizon', '/readiness'] as $uri) {
         $this->get($uri)->assertForbidden();
     }
     $this->patch("/users/$member->id", ['is_admin' => true])->assertForbidden();
     $this->post('/users')->assertForbidden();
     $this->delete("/users/$admin->id")->assertForbidden();
+});
+
+it('edits an account atomically and accepts only the new credentials', function () {
+    RecordHeartbeat::dispatchSync(time());
+    $this->post('/setup', $this->form);
+    $admin = User::sole();
+    $member = User::create(['name' => 'Member', 'email' => 'old@example.org', 'password' => bin2hex(random_bytes(12))]);
+    $path = "/users/$member->id";
+    $this->patch($path, ['email' => 'OWNER@example.org', 'password' => 'short', 'name' => ' '])
+        ->assertSessionHasErrors(['name', 'password', 'email']);
+    $this->patch($path, ['name' => 'Editor', 'email' => 'OLD@example.org', 'password' => ''])->assertSessionHasNoErrors();
+    expect($member->fresh()->password)->toBe($member->password);
+    $new = ['email' => 'NEW@example.org', 'password' => bin2hex(random_bytes(12))];
+    $this->patch("/users/$admin->id", $new + ['is_admin' => false])->assertSessionHasErrors('user');
+    expect($admin->fresh()->email)->toBe($admin->email)->and($admin->fresh()->password)->toBe($admin->password);
+    $this->patch($path, $new + ['is_admin' => true])->assertRedirect('/users');
+    $this->get('/users')->assertInertia(fn(Assert $page) => $page->where('users.1.name', 'Editor')
+        ->where('users.1.email', 'new@example.org')->where('users.1.is_admin', true)->missing('users.1.password'));
+    $this->post('/logout');
+    $this->post('/login', ['email' => $member->email] + $new)->assertSessionHasErrors('email');
+    $this->post('/login', $new)->assertRedirect('/');
+    $this->assertAuthenticatedAs($member);
+});
+
+it('keeps the current administrator signed in and rejects a session with the old password', function () {
+    RecordHeartbeat::dispatchSync(time());
+    $this->post('/setup', $this->form);
+    $admin = User::sole();
+    $this->get('/users')->assertOk();
+    $previous = session('password_hash_web');
+    $this->patch("/users/$admin->id", ['password' => bin2hex(random_bytes(12))])->assertRedirect('/users');
+    $this->get('/users')->assertOk();
+    $this->withSession(['password_hash_web' => $previous])->get('/projects')->assertRedirect('/login');
+    $this->assertGuest();
 });

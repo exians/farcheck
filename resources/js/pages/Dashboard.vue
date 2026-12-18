@@ -44,7 +44,7 @@ const cards = [
 const projectsById = computed(() => new Map(props.projects.map(project => [project.id, project.name])));
 const online = computed(() => props.overview.workers.filter(point => point.status === 'online').length);
 const search = ref('');
-const filter = ref<'all' | 'up' | 'failed' | 'incidents' | 'missing' | 'paused' | 'tls'>('all');
+const filter = ref<'all' | 'up' | 'partial' | 'down' | 'failed' | 'incidents' | 'missing' | 'paused' | 'tls'>('all');
 const refreshing = ref(false);
 const rows = computed(() => {
     const query = search.value.trim().toLowerCase();
@@ -168,6 +168,8 @@ usePoll(15000, { only });
                     <select v-model="filter" aria-label="Фильтр сайтов" class="sm:w-52">
                         <option value="all">Все статусы</option>
                         <option value="up">Доступны</option>
+                        <option value="partial">Ограничен</option>
+                        <option value="down">Недоступен</option>
                         <option value="failed">Сбои HTTP</option>
                         <option value="incidents">С инцидентами</option>
                         <option value="tls">Проблемы TLS</option>

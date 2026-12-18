@@ -6,6 +6,8 @@ use App\Access\ManageUsers;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -21,13 +23,7 @@ final class UserController
 
     public function store(Request $request): RedirectResponse
     {
-        $request->merge(['email' => strtolower((string) $request->string('email'))]);
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:100'],
-            'email' => ['required', 'email', 'max:254', 'unique:users'],
-            'password' => ['required', 'string', Password::defaults(), 'max:72'],
-            'is_admin' => ['required', 'boolean'],
-        ]);
+        $data = $this->validated($request);
         $user = new User($data);
         $user->is_admin = $data['is_admin'];
         $user->save();
@@ -37,11 +33,28 @@ final class UserController
 
     public function update(Request $request, User $user, ManageUsers $users): RedirectResponse
     {
-        $request->validate(['is_admin' => ['required', 'boolean']]);
         $actor = $request->user() ?? abort(401);
-        $users->change($actor, $user, $request->boolean('is_admin'));
+        $users->change($actor, $user, $this->validated($request, $user));
+        if ($actor->is($user)) {
+            Auth::setUser($user);
+        }
 
-        return redirect($actor->is($user) ? '/' : '/users')->with('notice', 'Права изменены.');
+        return redirect($actor->is($user) && !$user->is_admin ? '/' : '/users')->with('notice', 'Изменения сохранены.');
+    }
+
+    private function validated(Request $request, ?User $user = null): array
+    {
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => strtolower($request->input('email'))]);
+        }
+        $required = $user ? ['sometimes', 'required'] : ['required'];
+
+        return $request->validate([
+            'name' => [...$required, 'string', 'max:100'],
+            'email' => [...$required, 'email', 'max:254', Rule::unique('users')->ignore($user)],
+            'password' => [$user ? 'nullable' : 'required', 'string', Password::defaults(), 'max:72'],
+            'is_admin' => [...$required, 'boolean'],
+        ]);
     }
 
     public function destroy(Request $request, User $user, ManageUsers $users): RedirectResponse

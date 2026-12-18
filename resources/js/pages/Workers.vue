@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Link, router, usePoll } from '@inertiajs/vue3';
-import { KeyRound, Plus } from '@lucide/vue';
+import { Link, router, useForm, usePoll } from '@inertiajs/vue3';
+import { KeyRound, Pencil, Plus } from '@lucide/vue';
 import { ref, watch } from 'vue';
 import Field from '@/components/Field.vue';
 import Panel from '@/components/Panel.vue';
@@ -12,6 +12,8 @@ const props = defineProps<{ workers: Point[]; timezone: string; externalUrl: str
 const name = ref('');
 const busy = ref(false);
 const error = ref('');
+const editing = ref<number>();
+const rename = useForm({ name: '' });
 const issued = ref<{ id: number; code: string; url: string; expires_at: number }>();
 const date = (time: number) => new Date(time * 1000).toLocaleString('ru-RU', { timeZone: props.timezone });
 
@@ -20,6 +22,19 @@ watch(() => props.workers, workers => {
     const point = workers.find(w => w.id === issued.value?.id);
     if (point && point.status !== 'pairing') issued.value = undefined;
 });
+
+function edit(worker: Point) {
+    editing.value = worker.id;
+    rename.clearErrors();
+    rename.name = worker.name;
+}
+
+function save() {
+    rename.patch('/workers/' + editing.value, {
+        preserveScroll: true,
+        onSuccess: () => { editing.value = undefined; },
+    });
+}
 
 async function issue(worker?: Point) {
     if (worker?.status === 'pairing' && !window.confirm('Заменить действующий код привязки для «' + worker.name + '»?')) return;
@@ -76,11 +91,19 @@ function revoke(worker: Point) {
                         <code class="block select-all wrap-anywhere font-semibold">{{ issued.code }}</code>
                         <p>Действует до {{ date(issued.expires_at) }} ({{ timezone }}). После ухода со страницы код скрывается.</p>
                     </div>
-                    <div v-if="!worker.is_local" class="flex flex-wrap items-center gap-2">
-                        <Button v-if="['pairing', 'expired', 'revoked'].includes(worker.status)" size="sm" variant="outline" :disabled="busy || !externalUrl" @click="issue(worker)">
+                    <form v-if="editing === worker.id" class="flex flex-wrap items-end gap-2" @submit.prevent="save">
+                        <Field label="Название точки" :error="rename.errors.name" class="grow">
+                            <input v-model.trim="rename.name" required maxlength="100" @keydown.esc="editing = undefined" />
+                        </Field>
+                        <Button :disabled="rename.processing || !rename.name">Сохранить</Button>
+                        <Button type="button" variant="ghost" :disabled="rename.processing" @click="editing = undefined">Отмена</Button>
+                    </form>
+                    <div v-else class="flex flex-wrap items-center gap-2">
+                        <Button size="sm" variant="outline" :disabled="rename.processing" @click="edit(worker)"><Pencil /> Переименовать</Button>
+                        <Button v-if="!worker.is_local && ['pairing', 'expired', 'revoked'].includes(worker.status)" size="sm" variant="outline" :disabled="busy || !externalUrl" @click="issue(worker)">
                             <KeyRound /> Новый код
                         </Button>
-                        <Button v-if="worker.status !== 'revoked'" variant="ghost" size="sm" class="text-red-700" @click="revoke(worker)">Отозвать доступ</Button>
+                        <Button v-if="!worker.is_local && worker.status !== 'revoked'" variant="ghost" size="sm" class="text-red-700" @click="revoke(worker)">Отозвать доступ</Button>
                     </div>
                 </article>
             </section>

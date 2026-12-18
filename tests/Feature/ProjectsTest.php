@@ -38,7 +38,7 @@ it('shows only assigned projects, isolates roles and rejects mismatched site ide
     $site = Site::sole();
     $this->post('/projects', ['name' => 'View', 'members' => [['id' => $this->member->id, 'role' => 'viewer']]] + $this->projectData);
     $viewer = '/projects/' . Project::where('name', 'View')->sole()->id;
-    $this->actingAs($this->member);
+    $this->flushSession()->actingAs($this->member);
     $this->get('/projects')->assertInertia(fn(Assert $page) => $page->component('Projects')->has('projects', 2));
     $this->get('/')->assertInertia(fn(Assert $page) => $page->component('Dashboard')->has('projects', 2)
         ->has('overview.sites', 0)->has('overview.workers', 0)->where('overview.counts.all', 0));
@@ -61,7 +61,7 @@ it('shows only assigned projects, isolates roles and rejects mismatched site ide
 });
 
 it('saves HTTPS rules, preserves explicit opt-out, handles pause and protocol changes', function () {
-    $this->actingAs($this->member);
+    $this->flushSession()->actingAs($this->member);
     $this->get($this->path . '/sites/create')->assertOk();
     $data = $this->siteData;
     $this->post($this->path . '/sites', $data)->assertRedirect($this->path);
@@ -93,7 +93,7 @@ it('saves HTTPS rules, preserves explicit opt-out, handles pause and protocol ch
 });
 
 it('validates public URLs and timeouts before saving', function () {
-    $this->actingAs($this->member);
+    $this->flushSession()->actingAs($this->member);
     foreach (['ftp://example.org', 'https://user@example.org', 'http://127.0.0.1', 'https://10.0.0.1/', 'http://[::1]', 'http://localhost', 'http://site.local', 'http://2130706433'] as $url) {
         $this->post($this->path . '/sites', ['url' => $url] + $this->siteData)->assertSessionHasErrors('url');
     }
@@ -102,19 +102,19 @@ it('validates public URLs and timeouts before saving', function () {
 });
 
 it('keeps assignments inside the project and applies membership revocation immediately', function () {
-    $this->actingAs($this->member);
+    $this->flushSession()->actingAs($this->member);
     $this->post($this->path . '/sites', ['workers' => [$this->other->id]] + $this->siteData)->assertSessionHasErrors('workers');
     $this->assertDatabaseCount('sites', 0);
     $this->post($this->path . '/sites', $this->siteData)->assertRedirect($this->path);
     $site = Site::sole();
-    $this->actingAs($this->owner);
+    $this->flushSession()->actingAs($this->owner);
     $this->put($this->path, ['workers' => [$this->other->id]] + $this->projectData)->assertSessionHasErrors('workers');
     $this->assertDatabaseHas('project_worker', ['worker_id' => $this->local->id]);
     $this->put($this->path, ['members' => []] + $this->projectData)->assertSessionHasNoErrors();
-    $this->actingAs($this->member);
+    $this->flushSession()->actingAs($this->member);
     $this->get($this->path)->assertForbidden();
     $this->delete($this->path . '/sites/' . $site->id)->assertForbidden();
-    $this->actingAs($this->owner)->delete($this->path)->assertRedirect('/');
+    $this->flushSession()->actingAs($this->owner)->delete($this->path)->assertRedirect('/');
     $this->assertDatabaseCount('sites', 0);
     $this->assertDatabaseCount('monitors', 0);
 });

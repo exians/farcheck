@@ -35,16 +35,23 @@ final class Readings
             ->selectRaw('count(*) as total, count(x.run_id) as received');
         $now = CarbonImmutable::now();
 
+        $names = null;
+
         return $this->current([$project])
             ->leftJoinLateral($progress, 'p')
             ->when($site, fn($q) => $q->where('s.id', $site))
             ->addSelect(['m.failures', 'p.total', 'p.received', 'i.scope', 'i.started_at', 'i.confirmed_at'])
-            ->get()->keyBy('id')->map(function ($row) use ($now): array {
+            ->get()->keyBy('id')->map(function ($row) use ($now, $project, &$names): array {
                 $status = $this->status($row, $now);
                 $affected = [];
                 foreach (json_decode($row->failures, true, flags: JSON_THROW_ON_ERROR) as $point) {
                     if ($point['confirmed']) {
-                        $affected[] = ['name' => $point['name'], 'missing' => $status === 'unknown' || $point['missing']];
+                        $names ??= DB::table('project_worker as pw')->join('workers as w', 'w.id', '=', 'pw.worker_id')
+                            ->where('pw.project_id', $project)->pluck('w.name', 'w.id');
+                        $affected[] = [
+                            'name' => $names[$point['id']] ?? $point['name'],
+                            'missing' => $status === 'unknown' || $point['missing'],
+                        ];
                     }
                 }
 

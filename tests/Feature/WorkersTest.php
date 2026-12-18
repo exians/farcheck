@@ -29,12 +29,26 @@ it('restricts management to administrators and protects the local key', function
     $this->delete("$path/access")->assertNotFound();
     DB::table('installations')->update(['external_url' => null]);
     $this->postJson('/workers', ['name' => 'Remote'])->assertJsonValidationErrors('worker');
-    $this->actingAs(User::forceCreate(['name' => 'Viewer', 'email' => 'viewer@example.org', 'password' => bin2hex(random_bytes(16))]));
+    $this->flushSession()->actingAs(User::forceCreate(['name' => 'Viewer', 'email' => 'viewer@example.org', 'password' => bin2hex(random_bytes(16))]));
+    $this->patch($path, ['name' => 'Other'])->assertForbidden();
     $this->get('/workers')->assertForbidden();
     $this->postJson('/workers')->assertForbidden();
     $this->postJson("$path/code")->assertForbidden();
     $this->delete("$path/access")->assertForbidden();
     $this->assertDatabaseCount('workers', 1);
+});
+
+it('renames local and remote points without changing credentials or access', function () {
+    $path = '/workers/' . $this->local->id;
+    $this->patch($path, ['name' => '  '])->assertSessionHasErrors('name');
+    $this->patch($path, ['name' => str_repeat('a', 101)])->assertSessionHasErrors('name');
+    $this->patch($path, ['name' => ' East ', 'is_local' => false, 'key_hash' => null])->assertRedirect('/workers');
+    $this->assertDatabaseHas('workers', ['name' => 'East', 'is_local' => true, 'key_hash' => hash('sha256', $this->localKey)]);
+    $issued = $this->postJson('/workers', ['name' => 'Remote'])->json();
+    $this->patch('/workers/' . $issued['id'], ['name' => 'West'])->assertRedirect('/workers');
+    $this->get('/workers')->assertInertia(fn(Assert $page) => $page->where('workers.1.name', 'West'));
+    config(['farcheck.proxy' => true]);
+    $this->postJson($this->pair, ['code' => $issued['code']])->assertOk();
 });
 
 it('expires, rotates and consumes codes once and separates heartbeat from measurements', function () {
