@@ -17,7 +17,3 @@
 /.vscode/
 .DS_Store
 npm-debug.log*
-
-/AGENTS.md
-/CONCEPT.md
-/PLAN.md

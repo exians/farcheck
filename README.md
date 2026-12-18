@@ -20,7 +20,7 @@ cd farcheck
 docker compose up -d
 ```
 
-По умолчанию Compose использует тег `latest`. Для установки конкретной версии переключитесь на опубликованный коммит и задайте `FARCHECK_IMAGE_TAG=sha-<полный хеш коммита>` в `.env` перед запуском.
+По умолчанию Compose использует тег `latest`. Он обновляется после публикации всех трёх образов для текущего коммита основной ветки. Для установки конкретной версии переключитесь на опубликованный коммит и задайте `FARCHECK_IMAGE_TAG=sha-<полный хеш коммита>` в `.env` перед запуском.
 
 Если порт занят, задайте `FARCHECK_PORT=8090` в `.env` рядом с `compose.yaml` и повторите запуск. Дальше подставляйте выбранный порт вместо 8080.
 
@@ -282,25 +282,7 @@ docker compose exec app-php sh /opt/farcheck/start.sh php artisan migrate:status
 
 ## Разработка
 
-Для сборки из текущих исходников добавьте файл `compose.build.yaml`. Повторите команду после изменения исходников. Для отдельной точки используйте `-f compose.worker.yaml -f compose.worker.build.yaml`. Тесты используют отдельную временную PostgreSQL без доступа к рабочей БД.
-
-```sh
-docker compose -f compose.yaml -f compose.build.yaml up -d
-docker compose -f compose.test.yaml run --build --rm checks
-docker compose -f compose.test.yaml down
-docker build --target frontend .
-bash scripts/smoke-workers.sh
-```
-
-Первая команда запускает PHP CS Fixer в режиме проверки, Psalm и Pest. Цель `frontend` проверяет типы TypeScript и сборку интерфейса. Скрипт `smoke-workers.sh` создаёт отдельные проекты Compose для тестового API и двух точек. Он проверяет доверие TLS, однократность привязки, обмен результатами, остановку и повторный запуск с тем же ключом. У тестовых сетей нет выхода в интернет. При завершении скрипт удаляет свои контейнеры и тома.
-
-В [CI](.github/workflows/ci.yml) также выполняется `bash scripts/smoke.sh`. Скрипт останавливает и заново запускает окружение текущего проекта, проверяет доступность служб, изоляцию мастера, закрытые порты, сохранение ключей и БД. Запускайте его только на чистом тестовом стенде до завершения мастера. Для параллельного запуска задайте отдельные `COMPOSE_PROJECT_NAME`, `FARCHECK_PORT` и `FARCHECK_PROXY_PORT`.
-
-### Публикация образов
-
-После успешных проверок коммита основной ветки GitHub Actions собирает и отправляет `farcheck-server`, `farcheck-web` и `farcheck-worker` в GHCR с тегом `sha-<полный хеш коммита>`. Когда все три образа загружены, для актуального коммита ветки обновляется и тег `latest`. Обычный запуск использует `latest`. Чтобы все узлы оставались на одной версии при обновлении и восстановлении, указывайте тег коммита через `FARCHECK_IMAGE_TAG`.
-
-После первой публикации владелец делает все три пакета публичными в **Package settings → Change visibility → Public**. Затем пользователи смогут скачать образы без входа в GitHub. [Документация GitHub о видимости пакетов](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility#configuring-visibility-of-a-package-for-your-personal-account-or-organization).
+Чтобы проверить изменения в своей копии Farcheck, откройте [руководство разработчика](CONTRIBUTING.md). В нём описаны сборка из исходников, запуск тестов и подготовка pull request.
 
 ## Лицензия
 
