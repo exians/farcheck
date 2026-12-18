@@ -56,8 +56,10 @@ done
 # The controlled destination resolves to a private IP. Only a policy result is valid.
 cycle() {
     sql <<'SQL'
+-- Lock workers before the monitor FK check, in the same order as RunExchange.
+-- A restarted worker can still be submitting a result for the previous cycle.
 INSERT INTO runs (monitor_id, revision, worker_id, scheduled_at, deadline)
-SELECT 1, 1, id, now(), now() + interval '60 seconds' FROM workers;
+SELECT 1, 1, id, now(), now() + interval '60 seconds' FROM workers ORDER BY id FOR KEY SHARE;
 SQL
     for ((i=0; i<20; i++)); do
         if [[ $(sql <<<"SELECT string_agg(w.name, '' ORDER BY w.name)
