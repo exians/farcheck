@@ -90,9 +90,9 @@ function revoke(worker: Point) {
                 <template v-else>
                     <Field label="Название"><input v-model.trim="name" required maxlength="100" placeholder="Например, Алматы" /></Field>
                     <Button :disabled="busy || !name"><Plus /> Создать и получить код</Button>
-                    <p>На отдельном хосте из корня репозитория запустите мастер, затем запустите точку.</p>
-                    <code class="rounded-lg bg-slate-100 p-3 text-xs select-all">docker compose -f compose.worker.yaml <span class="whitespace-nowrap">run --rm worker pair</span></code>
-                    <code class="rounded-lg bg-slate-100 p-3 text-xs select-all">docker compose -f compose.worker.yaml <span class="whitespace-nowrap">up -d</span></code>
+                    <p>На отдельном хосте сохраните <a class="text-link" href="https://raw.githubusercontent.com/exians/farcheck/master/compose.worker.yaml" target="_blank" rel="noopener noreferrer">файл точки</a> как <code>compose.yaml</code> в пустом каталоге. Там выполните по очереди</p>
+                    <code class="rounded-lg bg-slate-100 p-3 text-xs select-all">docker compose run --rm worker pair</code>
+                    <code class="rounded-lg bg-slate-100 p-3 text-xs select-all">docker compose up -d</code>
                     <p class="text-slate-600">Разрешите точку в настройках проекта и выберите её у нужных сайтов.</p>
                 </template>
             </form>

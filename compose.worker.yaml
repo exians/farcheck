@@ -1,8 +1,31 @@
 name: farcheck-worker
 
+x-image: &image
+  image: ghcr.io/exians/farcheck-worker:${FARCHECK_IMAGE_TAG:-latest}
+
+x-archive: &archive
+  <<: *image
+  profiles: [maintenance]
+  user: root
+  network_mode: none
+
 services:
+  backup:
+    <<: *archive
+    entrypoint: ["sh", "/opt/farcheck/archive.sh", "worker", "backup"]
+    volumes:
+      - ./backups:/backups
+      - credentials:/var/lib/farcheck:ro
+
+  restore:
+    <<: *archive
+    entrypoint: ["sh", "/opt/farcheck/archive.sh", "worker", "restore"]
+    volumes:
+      - ./backups:/backups:ro
+      - credentials:/var/lib/farcheck
+
   worker:
-    image: ghcr.io/exians/farcheck-worker:${FARCHECK_IMAGE_TAG:-latest}
+    <<: *image
     restart: unless-stopped
     stop_signal: SIGTERM
     volumes:

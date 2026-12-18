@@ -11,6 +11,7 @@ services:
     volumes:
       - trust:/trust
       - tls-key:/tls-key
+      - archives:/archives
     command: ["sh", "tests/fixtures/api.sh"]
     healthcheck:
       test: ["CMD", "php", "-r", 'exit(@fsockopen("127.0.0.1", 9000) ? 0 : 1);']
@@ -42,5 +43,6 @@ networks:
     internal: true
 
 volumes:
+  archives:
   trust:
   tls-key:

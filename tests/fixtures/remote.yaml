@@ -1,4 +1,10 @@
 services:
+  backup:
+    volumes:
+      - archives:/backups
+  restore:
+    volumes:
+      - archives:/backups:ro
   worker:
     environment:
       PHP_INI_SCAN_DIR: ":/trust"
@@ -11,6 +17,9 @@ networks:
     name: ${TEST_SERVER}_points
 
 volumes:
+  archives:
+    external: true
+    name: ${TEST_SERVER}_archives
   trust:
     external: true
     name: ${TEST_SERVER}_trust

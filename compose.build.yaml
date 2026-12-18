@@ -15,6 +15,8 @@ x-web: &web
   pull_policy: build
 
 services:
+  backup: *image
+  restore: *image
   init:
     <<: *image
     build:

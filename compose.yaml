@@ -1,6 +1,10 @@
 x-image: &image
   image: ghcr.io/exians/farcheck-server:${FARCHECK_IMAGE_TAG:-latest}
 
+x-archive: &archive
+  <<: *image
+  profiles: [maintenance]
+
 x-app: &app
   <<: *image
   entrypoint: ["sh", "/opt/farcheck/start.sh"]
@@ -37,6 +41,27 @@ x-web: &web
     retries: 12
 
 services:
+  backup:
+    <<: *archive
+    entrypoint: ["sh", "/opt/farcheck/archive.sh", "server", "backup"]
+    volumes:
+      - ./backups:/backups
+      - app-key:/run/key:ro
+      - worker-key:/run/worker:ro
+      - database-password:/run/database:ro
+
+  restore:
+    <<: *archive
+    entrypoint: ["sh", "/opt/farcheck/archive.sh", "server", "restore"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./backups:/backups:ro
+      - app-key:/run/key
+      - worker-key:/run/worker
+      - database-password:/run/database:ro
+
   init:
     <<: *image
     command: ["php", "/opt/farcheck/init.php"]
@@ -56,7 +81,9 @@ services:
       - postgres-data:/var/lib/postgresql/data
       - postgres-password:/run/admin:ro
       - database-password:/run/database:ro
-      - ./docker/create-user.sql:/docker-entrypoint-initdb.d/create-user.sql:ro
+    configs:
+      - source: create-user
+        target: /docker-entrypoint-initdb.d/create-user.sql
     depends_on:
       init:
         condition: service_completed_successfully
@@ -85,7 +112,7 @@ services:
 
   migrate:
     <<: *app
-    command: ["php", "artisan", "migrate", "--force", "--no-interaction"]
+    command: ["flock", "/run/key", "php", "artisan", "migrate", "--force", "--no-interaction"]
     restart: "no"
     depends_on:
       postgres:
@@ -159,6 +186,13 @@ services:
     command: ["php", "artisan", "horizon"]
     stop_signal: SIGTERM
     stop_grace_period: 75s
+
+configs:
+  create-user:
+    content: |
+      \set password `cat /run/database/value`
+      CREATE ROLE farcheck LOGIN PASSWORD :'password';
+      ALTER DATABASE farcheck OWNER TO farcheck;
 
 networks:
   local-web: {}

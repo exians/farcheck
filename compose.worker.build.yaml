@@ -1,6 +1,12 @@
+x-image: &image
+  image: ${COMPOSE_PROJECT_NAME}-worker:local
+  pull_policy: never
+
 services:
+  backup: *image
+  restore: *image
   worker:
-    image: ${COMPOSE_PROJECT_NAME}-worker:local
+    <<: *image
     build:
       context: .
       target: remote-worker

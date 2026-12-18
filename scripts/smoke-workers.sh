@@ -72,8 +72,18 @@ SQL
     exit 1
 }
 cycle ab
+point a run --rm -T backup
+archive=$(point a run --rm -T --entrypoint sh backup -c 'cd /backups && echo farcheck-worker-*.tar')
+if point a run --rm -T restore "$archive"; then
+    echo 'Existing credentials were overwritten' >&2
+    exit 1
+fi
 point a down
 cycle b
 point a up -d
 cycle ab
-echo 'Two HTTPS workers, single-use pairing, independent operation and restart OK'
+point a down -v
+point a run --rm -T restore "$archive"
+point a up -d
+cycle ab
+echo 'Two HTTPS workers, single-use pairing, independent operation, restart and restore OK'

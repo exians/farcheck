@@ -50,6 +50,7 @@ COPY storage storage
 RUN composer dump-autoload --no-dev --optimize
 
 FROM php AS remote-worker
+COPY docker/archive.sh /opt/farcheck/
 COPY --from=application /var/www/html/vendor vendor
 COPY app/Probe app/Probe
 COPY app/Worker app/Worker
@@ -71,7 +72,8 @@ RUN rm index.php
 COPY --from=frontend /app/public/build build
 
 FROM php AS runtime
-COPY docker/init.php docker/start.sh /opt/farcheck/
+RUN apk add --no-cache postgresql17-client
+COPY docker/init.php docker/start.sh docker/archive.sh /opt/farcheck/
 COPY --from=application /var/www/html ./
 COPY --from=frontend /app/public/build/manifest.json public/build/manifest.json
 RUN chown -R www-data:www-data storage bootstrap/cache

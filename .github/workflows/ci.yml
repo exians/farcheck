@@ -19,6 +19,8 @@ jobs:
         run: bash scripts/smoke.sh
       - name: Test two isolated HTTPS workers
         run: bash scripts/smoke-workers.sh
+      - name: Install from one Compose file and restore a server backup
+        run: bash scripts/smoke-backup.sh
       - name: Show service status on failure
         if: failure()
         run: |
